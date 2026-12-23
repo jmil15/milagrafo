@@ -7,6 +7,8 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
 
+from .system import desk
+
 INK, EDGE, QUIET, VOICE, GOOD, WARN = (QColor(c) for c in ("#17181c", "#3a3c44", "#8b8e99", "#ff8a5c", "#5fd39a", "#ffc857"))
 BARS = 15
 SIZES = {"idle": (46, 12), "loading": (118, 32), "listening": (118, 32), "writing": (118, 32), "done": (46, 32)}
@@ -43,6 +45,7 @@ class Pill(QWidget):
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle("Milagrafo")
         self.place, self.show_idle, self.sound = place, show_idle, sound
         self.state, self.note, self.hover, self.free = "loading", "", False, False
@@ -50,13 +53,14 @@ class Pill(QWidget):
         self.bars, self.since = np.zeros(BARS), time.monotonic()
         self.room = -55.0
         self.resize(CANVAS_W, CANVAS_H)
-        self.font_ = QFont("Segoe UI", 9, QFont.DemiBold)
+        self.font_ = QFont(*desk.FONT, QFont.DemiBold)
         self.ticker = QTimer(self, interval=16, timeout=self.tick)
         self.ticker.start()
         self.back = QTimer(self, singleShot=True, timeout=lambda: self.set("idle"))
         QGuiApplication.instance().primaryScreenChanged.connect(lambda _: self.settle())
         self.settle()
         self.show()
+        desk.float_window(self)
 
     def settle(self):
         """Above the clock, or bottom middle, of the main screen."""
@@ -160,7 +164,7 @@ class Pill(QWidget):
             p.setBrush(colour)
             p.drawRoundedRect(QRectF(x - 1.6, c.y() - h / 2, 3.2, h), 1.6, 1.6)
 
-    # Windows lets clicks through where nothing is drawn, so only the pill itself takes the mouse.
+    # Windows and macOS let clicks through where nothing is drawn, so only the pill itself takes the mouse.
     def enterEvent(self, _):
         self.hover = True
         self.ticker.start()

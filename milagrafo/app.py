@@ -1,27 +1,22 @@
 """Milagrafo: hold a key, talk, let go, and the words appear at the cursor."""
 import logging
-import os
 import queue
 import sys
 import threading
 import time
-import winreg
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-import win32api
-import win32event
-import winerror
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import audio, config, exact, hotkey, paste
+from . import audio, config, exact
 from .server import Server
+from .system import desk, keys, paste
 from .ui import Pill, bar_levels, tray_icon
 
 log = logging.getLogger("milagrafo")
-RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 TALKING = 0.1   # pill bar height above which somebody is talking
 RECORDINGS = "Recordings (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.webm *.wma *.amr *.mp4 *.mov *.mkv *.avi);;All files (*)"
 TAIL = 0.15     # keep listening this long after the key is let go: people let go on the last word
@@ -38,7 +33,7 @@ class App(QObject):
     def __init__(self, qt):
         super().__init__()
         self.qt, self.cfg, self.engine = qt, config.load(), None
-        if self.cfg["key"] not in hotkey.KEYS:
+        if self.cfg["key"] not in keys.KEYS:
             self.cfg["key"] = config.DEFAULTS["key"]
         self.rec, self.recording, self.last, self.waiting = audio.Recorder(), False, "", 0
         self.jobs, self.ask, self.folder = queue.Queue(), None, ""
@@ -48,7 +43,8 @@ class App(QObject):
         self.tray = QSystemTrayIcon(tray_icon("loading"), self)
         self.build_menu()
         self.tray.setContextMenu(self.menu)
-        self.tray.activated.connect(lambda why: why == QSystemTrayIcon.Trigger and self.menu.popup(self.tray.geometry().topLeft()))
+        if desk.MENU_BY_HAND:
+            self.tray.activated.connect(lambda why: why == QSystemTrayIcon.Trigger and self.menu.popup(self.tray.geometry().topLeft()))
         self.tray.show()
         self.meter = QTimer(self, interval=80, timeout=self.on_meter)
         self.gesture.connect(self.on_gesture)
@@ -59,7 +55,7 @@ class App(QObject):
         self.transcribed.connect(self.on_transcribed)
         self.pill.set("loading")
         self.name_key()
-        self.watch = hotkey.Watcher(self.cfg["key"], self.gesture.emit)
+        self.watch = keys.Watcher(self.cfg["key"], self.gesture.emit)
         threading.Thread(target=self.write_loop, daemon=True).start()
         self.open_address()
 
@@ -79,13 +75,13 @@ class App(QObject):
         self.mics = m.addMenu("Microphone")
         self.mics.aboutToShow.connect(self.fill_mics)
         self.fill_mics()
-        self.choices(m.addMenu("Talk key"), [(k.title(), k) for k in hotkey.KEYS], "key", self.use_key)
-        self.choices(m.addMenu("Show the pill"), [("Above the clock", "clock"), ("Bottom middle", "center")], "pill_place", self.use_place)
+        self.choices(m.addMenu("Talk key"), [(k.title(), k) for k in keys.KEYS], "key", self.use_key)
+        self.choices(m.addMenu("Show the pill"), desk.PLACES, "pill_place", self.use_place)
         idle = QAction("Hide the pill when idle", m, checkable=True, checked=not self.cfg["show_idle_pill"])
         idle.toggled.connect(self.use_idle)
         m.addAction(idle)
-        start = QAction("Start with Windows", m, checkable=True, checked=starts_with_windows())
-        start.toggled.connect(start_with_windows)
+        start = QAction(desk.AUTOSTART, m, checkable=True, checked=desk.autostarts())
+        start.toggled.connect(desk.autostart)
         m.addAction(start)
         m.addSeparator()
         self.address = m.addAction("")
@@ -106,7 +102,7 @@ class App(QObject):
 
     def fill_mics(self):
         self.mics.clear()
-        self.choices(self.mics, [("Windows default", "")] + [(n, n) for n in audio.microphones()], "mic", lambda _: None)
+        self.choices(self.mics, [(desk.MIC_DEFAULT, "")] + [(n, n) for n in audio.microphones()], "mic", lambda _: None)
 
     def use_key(self, key):
         self.watch.use(key)
@@ -133,7 +129,7 @@ class App(QObject):
             config.words()
         except ValueError:
             pass    # unreadable: open it so it can be repaired
-        os.startfile(config.WORDS, "edit")
+        desk.edit(config.WORDS)
 
     # --- recording
 
@@ -144,6 +140,12 @@ class App(QObject):
     def on_gesture(self, what):
         if what == "start":
             self.start()
+        elif what == "blocked":     # a Mac, before the person has allowed Milagrafo to see the talk key and to type
+            self.status.setText("Allow Milagrafo in System Settings, Privacy & Security, Accessibility".replace("&", "&&"))
+            self.pill.set("problem", "Allow Milagrafo under Accessibility")
+        elif what == "allowed":
+            self.name_key()
+            self.pill.set("done", self.pill.hint, 8000)
         elif what == "free":
             self.pill.free = self.recording
         elif what == "stop" and self.recording:
@@ -162,6 +164,9 @@ class App(QObject):
             self.finish()
         if not self.engine:
             return self.watch.reset()
+        if why := desk.microphone_problem():
+            self.watch.reset()
+            return self.problem(why)
         try:
             self.rec.start(self.cfg["mic"])
         except Exception as e:
@@ -273,7 +278,7 @@ class App(QObject):
         if error:
             self.tray.showMessage("No transcript", error, QSystemTrayIcon.Warning)
         else:
-            os.startfile(to)
+            desk.show(to)
 
     def fix(self, text):
         """The person's word fixes; without them if words.json cannot be read."""
@@ -317,7 +322,7 @@ class App(QObject):
             return "problem", "Didn't hear anything", 2200
         self.last = text
         if not paste.paste(text + (" " if self.cfg["trailing_space"] else "")):
-            return "problem", "Can't type here. Press Ctrl+V", 4000
+            return "problem", f"Can't type here. Press {desk.PASTE_KEYS}", 4000
         return ("problem", note, 4000) if note else ("done", "", 700)
 
     def on_loaded(self, error):
@@ -351,41 +356,17 @@ class App(QObject):
             log.warning("rescan: %s", e)
 
 
-def command():
-    if config.INSTALLED:
-        return f'"{sys.executable}"'
-    return f'"{config.ROOT / ".venv" / "Scripts" / "pythonw.exe"}" "{config.ROOT / "Milagrafo.pyw"}"'
-
-
-def starts_with_windows():
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as k:
-            return winreg.QueryValueEx(k, "Milagrafo")[0] == command()
-    except OSError:
-        return False
-
-
-def start_with_windows(on):
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_SET_VALUE) as k:
-        if on:
-            winreg.SetValueEx(k, "Milagrafo", 0, winreg.REG_SZ, command())
-        else:
-            try:
-                winreg.DeleteValue(k, "Milagrafo")
-            except FileNotFoundError:
-                pass
-
-
 def main():
     config.HOME.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                         handlers=[RotatingFileHandler(config.HOME / "milagrafo.log", maxBytes=300_000, backupCount=1, encoding="utf-8")])
-    lock = win32event.CreateMutex(None, False, os.environ.get("MILAGRAFO_INSTANCE", "Milagrafo-single"))  # noqa: F841, held until the end; the installer looks for it too
-    if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
+    lock = desk.alone()     # held until the end
+    if not lock:
         return 0
     qt = QApplication(sys.argv)
     qt.setApplicationName("Milagrafo")
     qt.setQuitOnLastWindowClosed(False)
+    desk.prepare()
     qt.setWindowIcon(tray_icon("idle"))
     app = App(qt)  # noqa: F841
     return qt.exec()

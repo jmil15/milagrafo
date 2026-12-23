@@ -1,20 +1,25 @@
-"""Settings and word fixes, two small JSON files in %APPDATA%/Milagrafo. Both can be edited by hand."""
+"""Settings and word fixes, two small JSON files in %APPDATA%/Milagrafo, or on a Mac in
+~/Library/Application Support/Milagrafo. Both can be edited by hand."""
 import json
 import os
 import re
 import sys
 from pathlib import Path
 
-INSTALLED = getattr(sys, "frozen", False)      # the packaged Milagrafo.exe, not the source
-ROOT = Path(sys.executable).parent if INSTALLED else Path(__file__).resolve().parent.parent
-HOME = Path(os.environ["APPDATA"]) / "Milagrafo"
+MAC = sys.platform == "darwin"
+INSTALLED = getattr(sys, "frozen", False)      # the packaged program, not the source
+if INSTALLED:
+    ROOT = Path(sys.executable).parents[1] / "Resources" if MAC else Path(sys.executable).parent
+else:
+    ROOT = Path(__file__).resolve().parent.parent
+HOME = (Path.home() / "Library" / "Application Support" if MAC else Path(os.environ["APPDATA"])) / "Milagrafo"
 CONFIG, WORDS = HOME / "config.json", HOME / "words.json"
 
 DEFAULTS = {
-    "key": "right alt",        # see hotkey.KEYS
-    "mic": "",                  # empty: the Windows default microphone
+    "key": "right option" if MAC else "right alt",      # see KEYS in windows/keys.py or mac/keys.py
+    "mic": "",                  # empty: the system's default microphone
     "language": "en",
-    "pill_place": "clock",      # "clock" (above the clock) or "center" (bottom middle)
+    "pill_place": "center" if MAC else "clock",         # "clock" (bottom right) or "center" (bottom middle)
     "show_idle_pill": True,
     "trailing_space": True,     # so the next dictation does not stick to this one
     "port": 0,                  # the local address for other programs, such as 8790; 0 is off

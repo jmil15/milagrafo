@@ -10,12 +10,13 @@ BLOCK = 320          # 20 ms
 MAX_SECONDS = 600
 
 
-def _wasapi():
-    return next((h for h in sd.query_hostapis() if "WASAPI" in h["name"]), None)
+def _system():
+    """The sound system of Windows or of the Mac."""
+    return next((h for h in sd.query_hostapis() if "WASAPI" in h["name"] or h["name"] == "Core Audio"), None)
 
 
 def microphones():
-    h = _wasapi()
+    h = _system()
     return [sd.query_devices(i)["name"] for i in h["devices"] if sd.query_devices(i)["max_input_channels"]] if h else []
 
 
@@ -33,14 +34,15 @@ class Recorder:
             self._open(mic)
 
     def _open(self, mic):
-        h = _wasapi()
+        h = _system()
         if not h or h["default_input_device"] < 0:
             raise RuntimeError("No microphone found")
         dev = next((i for i in h["devices"] if mic and sd.query_devices(i)["name"] == mic
                     and sd.query_devices(i)["max_input_channels"]), h["default_input_device"])
         self.blocks = []
+        extra = sd.WasapiSettings(auto_convert=True) if "WASAPI" in h["name"] else None
         s = sd.InputStream(device=dev, samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK,
-                           extra_settings=sd.WasapiSettings(auto_convert=True), callback=self._block)
+                           extra_settings=extra, callback=self._block)
         try:
             s.start()
         except Exception:

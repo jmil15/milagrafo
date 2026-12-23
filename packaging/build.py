@@ -12,7 +12,7 @@ BUILD, HERE = ROOT / "build", ROOT / "packaging"
 PYTHON = BUILD / "venv" / "Scripts" / "python.exe"
 MODEL = ["manifest.json", "tokenizer.json", "frontend.f32"] + [
     f"{part}/model.onnx{end}" for part in ("encoder", "cache_init", "decoder") for end in ("", ".data")]
-SHIPPED = ("numpy", "onnxruntime", "pyside6", "shiboken6", "sounddevice", "pywin32", "cffi", "flatbuffers", "protobuf",
+SHIPPED = ("numpy", "onnxruntime", "pyside6", "shiboken6", "sounddevice", "pywin32", "pyobjc", "cffi", "flatbuffers", "protobuf",
            "packaging", "pyinstaller-")
 
 
@@ -30,7 +30,9 @@ def inno():
 def licences(to):
     """The licence texts of everything inside the installer."""
     shutil.copytree(HERE / "licenses", to, dirs_exist_ok=True)
-    site = BUILD / "venv" / "Lib" / "site-packages"
+    venv = BUILD / "venv"
+    python = venv / ("bin/python" if sys.platform == "darwin" else "Scripts/python.exe")
+    site = next(venv.glob("[Ll]ib/python3*/site-packages"), venv / "Lib" / "site-packages")
     for info in site.glob("*.dist-info"):
         if info.name.lower().startswith(SHIPPED):
             for f in info.rglob("*"):
@@ -42,8 +44,8 @@ def licences(to):
         if (f := site / "onnxruntime" / name).exists():
             (to / "onnxruntime").mkdir(exist_ok=True)
             shutil.copy2(f, to / "onnxruntime" / name)
-    base = subprocess.run([PYTHON, "-c", "import sys; print(sys.base_prefix)"], capture_output=True, text=True, check=True).stdout.strip()
-    shutil.copy2(Path(base) / "LICENSE.txt", to / "Python.txt")
+    base = Path(subprocess.run([python, "-c", "import sys; print(sys.base_prefix)"], capture_output=True, text=True, check=True).stdout.strip())
+    shutil.copy2(next(f for f in (base / "LICENSE.txt", base / "lib" / "python3.12" / "LICENSE.txt") if f.is_file()), to / "Python.txt")
 
 
 def main():

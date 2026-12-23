@@ -5,6 +5,7 @@ Reachable from this PC only, and not by web pages. A page open in the browser ca
 A page that points its own name at 127.0.0.1 is caught by that name in Host."""
 import json
 import logging
+import os
 import re
 import select
 import socket
@@ -221,14 +222,15 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False     # on Windows "reuse" would let another program take over the address
+    allow_reuse_address = os.name != "nt"     # on Windows "reuse" would let another program take over the address
 
     def __init__(self, port, app):
         self.app, self.one = app, threading.Lock()
         super().__init__(("127.0.0.1", port), Handler)
 
     def server_bind(self):
-        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         TCPServer.server_bind(self)     # HTTPServer's own also looks up this PC's name, which can take seconds
 
     def handle_error(self, request, client_address):

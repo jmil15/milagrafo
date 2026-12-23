@@ -1,0 +1,68 @@
+# Builds Milagrafo for the Mac and tries it on macOS 15, 26 and 27.
+name: Mac
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: |
+          pip install -q -r requirements.txt &
+          brew install -q ffmpeg &
+          wait
+      - run: python -m pytest -q
+        env: {QT_QPA_PLATFORM: offscreen}
+
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - uses: actions/cache@v4
+        with:
+          path: models/cohere-nano
+          key: model-${{ hashFiles('packaging/model.py') }}
+      - run: pip install -q numpy==2.5.5 && python packaging/model.py
+      - run: python packaging/build_mac.py
+      - uses: actions/upload-artifact@v4
+        with: {name: Milagrafo-dmg, path: dist/Milagrafo.dmg, compression-level: 0, retention-days: 7}
+
+  live:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v4
+        with: {name: Milagrafo-dmg}
+      - name: Install Milagrafo, a silent sound device and ffmpeg
+        run: |
+          (hdiutil attach -quiet -nobrowse -mountpoint /tmp/m Milagrafo.dmg && ditto /tmp/m/Milagrafo.app /Applications/Milagrafo.app) &
+          pip install -q pyobjc-framework-Quartz==13.1 &
+          (brew install -q ffmpeg; brew install -q --cask blackhole-2ch) &
+          wait
+          sudo killall coreaudiod; sleep 2
+          which SwitchAudioSource || brew install -q switchaudio-osx
+          SwitchAudioSource -a
+      - run: python -u tests/mac_live.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "shots-${{ matrix.os }}", path: shots, retention-days: 7}

@@ -27,13 +27,14 @@ class Failed(Exception):
 def decode(path):
     """Any recording or video as 16 kHz mono, 16 bit. ffmpeg reads the file itself: phones write the index
     of an .m4a or .mp4 at the end, which cannot be read from a stream (the server would refuse it)."""
-    ffmpeg = shutil.which("ffmpeg")
+    # A Mac program opened from the Finder does not see where Homebrew puts things.
+    ffmpeg = shutil.which("ffmpeg") or shutil.which("ffmpeg", path="/opt/homebrew/bin:/usr/local/bin")
     if not ffmpeg:
         raise Failed("ffmpeg is not installed")
     # Files only: a playlist posing as a recording must not make ffmpeg fetch things from the network.
     r = subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", f"file:{path}", "-map", "0:a:0",
                         "-f", "s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
-                       capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                       capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode or not r.stdout:
         raise Failed("There is no sound in this file that can be read", 400)
     return np.frombuffer(r.stdout, np.int16)
