@@ -1,0 +1,11 @@
+# milagrafo.com. Deploy from this folder: npx wrangler deploy
+name = "milagrafo-site"
+compatibility_date = "2026-09-01"
+routes = [
+  { pattern = "milagrafo.com", custom_domain = true },
+  { pattern = "www.milagrafo.com", custom_domain = true },
+]
+
+[assets]
+directory = "./public"
+not_found_handling = "404-page"

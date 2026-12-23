@@ -1,4 +1,4 @@
-"""BetterFlow: hold a key, talk, let go, and the words appear at the cursor."""
+"""Milagrafo: hold a key, talk, let go, and the words appear at the cursor."""
 import logging
 import os
 import queue
@@ -7,19 +7,23 @@ import threading
 import time
 import winreg
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 import win32api
 import win32event
 import winerror
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
-from . import audio, config, hotkey, paste
+from . import audio, config, exact, hotkey, paste
+from .server import Server
 from .ui import Pill, bar_levels, tray_icon
 
-log = logging.getLogger("betterflow")
+log = logging.getLogger("milagrafo")
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+TALKING = 0.1   # pill bar height above which somebody is talking
+RECORDINGS = "Recordings (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.webm *.wma *.amr *.mp4 *.mov *.mkv *.avi);;All files (*)"
 TAIL = 0.15     # keep listening this long after the key is let go: people let go on the last word
 
 
@@ -27,6 +31,9 @@ class App(QObject):
     gesture = Signal(str)                   # from the key watcher
     result = Signal(str, str, int)          # from the writer: pill state, note, how long to show it
     loaded = Signal(str)                    # "" or what went wrong
+    asked = Signal(object)                  # from the local address: a server.Ask that wants to listen
+    dropped = Signal(object)                # the program that asked went away
+    transcribed = Signal(str, str)          # from an exact transcript: the text file, or what went wrong
 
     def __init__(self, qt):
         super().__init__()
@@ -34,7 +41,7 @@ class App(QObject):
         if self.cfg["key"] not in hotkey.KEYS:
             self.cfg["key"] = config.DEFAULTS["key"]
         self.rec, self.recording, self.last, self.waiting = audio.Recorder(), False, "", 0
-        self.jobs = queue.Queue()
+        self.jobs, self.ask, self.folder = queue.Queue(), None, ""
         self.pill = Pill(self.cfg["pill_place"], self.cfg["show_idle_pill"], self.rec.recent)
         self.pill.clicked.connect(self.on_click)
         self.pill.menu.connect(lambda at: self.menu.popup(at))
@@ -47,10 +54,14 @@ class App(QObject):
         self.gesture.connect(self.on_gesture)
         self.result.connect(self.on_result)
         self.loaded.connect(self.on_loaded)
+        self.asked.connect(self.on_asked)
+        self.dropped.connect(self.on_dropped)
+        self.transcribed.connect(self.on_transcribed)
         self.pill.set("loading")
         self.name_key()
         self.watch = hotkey.Watcher(self.cfg["key"], self.gesture.emit)
         threading.Thread(target=self.write_loop, daemon=True).start()
+        self.open_address()
 
     # --- menu
 
@@ -62,6 +73,8 @@ class App(QObject):
         self.copy_last = m.addAction("Copy last dictation", lambda: paste.copy(self.last))
         self.copy_last.setEnabled(False)
         m.addAction("Edit my words", self.edit_words)
+        self.exact = m.addAction("Transcribe a recording", self.pick_recording)
+        self.exact.setVisible(bool(self.cfg["gateway"]))
         m.addSeparator()
         self.mics = m.addMenu("Microphone")
         self.mics.aboutToShow.connect(self.fill_mics)
@@ -75,7 +88,9 @@ class App(QObject):
         start.toggled.connect(start_with_windows)
         m.addAction(start)
         m.addSeparator()
-        m.addAction("Quit BetterFlow", self.qt.quit)
+        self.address = m.addAction("")
+        self.address.setEnabled(False)
+        m.addAction("Quit Milagrafo", self.qt.quit)
 
     def choices(self, menu, items, setting, then):
         group = QActionGroup(menu)
@@ -100,7 +115,7 @@ class App(QObject):
     def name_key(self):
         key = self.cfg["key"].title()
         self.pill.hint = f"Hold {key} and talk"
-        self.tray.setToolTip(f"BetterFlow: hold {key} and talk")
+        self.tray.setToolTip(f"Milagrafo: hold {key} and talk")
         if self.engine:
             self.status.setText(f"Ready. Hold {key} and talk")
 
@@ -137,6 +152,9 @@ class App(QObject):
             self.recording = False
             self.meter.stop()
             self.rec.stop()
+            if self.ask:
+                self.ask.fail(409, "Cancelled")
+                self.ask = None
             self.show_state()
 
     def start(self):
@@ -160,6 +178,11 @@ class App(QObject):
         self.recording = False
         self.meter.stop()
         a = self.rec.stop()
+        if self.ask:        # another program asked: it gets the words, nothing is typed
+            self.ask.give(a)
+            self.ask = None
+            self.show_state()
+            return self.rescan()
         if len(a) < 0.3 * audio.RATE or audio.is_silent(a):
             return self.problem("Didn't hear anything")
         self.waiting += 1
@@ -167,8 +190,10 @@ class App(QObject):
         self.show_state()
 
     def on_meter(self):
-        self.tray.setIcon(tray_icon("listening", float(bar_levels(self.rec.recent(), self.pill.room).max())))
-        if self.rec.seconds() >= audio.MAX_SECONDS:
+        level = float(bar_levels(self.rec.recent(), self.pill.room).max())
+        self.tray.setIcon(tray_icon("listening", level))
+        longest = self.ask.seconds if self.ask else audio.MAX_SECONDS
+        if self.rec.seconds() >= longest or self.ask and self.ask.ended(time.monotonic(), level > TALKING):
             self.watch.reset()
             self.finish()
 
@@ -180,6 +205,82 @@ class App(QObject):
     def problem(self, note):
         self.pill.set("problem", note, 2200)
         self.tray.setIcon(tray_icon("idle"))
+
+    # --- for other programs
+
+    def open_address(self):
+        port = self.cfg["port"]
+        if not port:
+            return self.address.setVisible(False)
+        try:
+            self.server = Server(port, self)
+        except (OSError, OverflowError, TypeError) as e:
+            log.warning("local address: %s", e)
+            return self.address.setText(f"Local address {port} is not available")
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address.setText(f"Other programs: http://127.0.0.1:{port}")
+
+    def on_asked(self, ask):
+        with self.watch.lock:
+            if not self.engine:
+                return ask.fail(503, "Milagrafo is still loading")
+            if self.recording or self.watch.gesture.mode != "idle":
+                return ask.fail(409, "Milagrafo is already recording")
+            self.ask = ask
+            self.watch.toggle()     # the same as a click on the pill, so the pill shows it and a tap or Esc ends it
+            if not self.recording:
+                self.ask = None
+                ask.fail(503, "No microphone")
+
+    def on_dropped(self, ask):
+        if self.ask is ask:
+            self.watch.reset()
+            self.on_gesture("cancel")
+
+    # --- exact transcripts
+
+    def pick_recording(self):
+        name, _ = QFileDialog.getOpenFileName(None, "Transcribe a recording", self.folder, RECORDINGS)
+        if name:
+            self.folder = str(Path(name).parent)
+            self.exact.setEnabled(False)
+            self.exact.setText("Transcribing " + Path(name).name.replace("&", "&&"))
+            threading.Thread(target=self.transcribe_file, args=(name,), daemon=True).start()
+
+    def transcribe_file(self, name):
+        t = time.time()
+        try:
+            said = exact.transcribe(exact.decode(name), self.cfg)
+            text = exact.paragraphs(said, self.fix)
+            if not text:
+                raise exact.Failed("Nobody speaks in this recording")
+            to = exact.save(name, text)
+            log.info("exact transcript: %.0f s of sound in %.1f s, %d characters", said.get("duration", 0), time.time() - t, len(text))
+            self.transcribed.emit(str(to), "")
+        except exact.Failed as e:
+            log.warning("exact transcript: %s", e)
+            self.transcribed.emit("", str(e))
+        except OSError as e:
+            log.warning("exact transcript: %s", e.strerror)
+            self.transcribed.emit("", f"The transcript could not be saved next to the recording: {e.strerror}")
+        except Exception:
+            log.exception("exact transcript")
+            self.transcribed.emit("", "Something went wrong, see milagrafo.log")
+
+    def on_transcribed(self, to, error):
+        self.exact.setText("Transcribe a recording")
+        self.exact.setEnabled(True)
+        if error:
+            self.tray.showMessage("No transcript", error, QSystemTrayIcon.Warning)
+        else:
+            os.startfile(to)
+
+    def fix(self, text):
+        """The person's word fixes; without them if words.json cannot be read."""
+        try:
+            return config.fix_words(text, config.words())
+        except (OSError, ValueError):
+            return text
 
     # --- writing
 
@@ -227,6 +328,10 @@ class App(QObject):
         self.name_key()
         self.show_state()
         self.watch.start()
+        if not config.CONFIG.exists():      # the first start: say how it works, once
+            config.save(self.cfg)
+            self.tray.showMessage("Milagrafo is ready", f"Hold {self.cfg['key'].title()} and talk, then let go. "
+                                  "The words appear where the cursor is. Click this icon for the menu.", tray_icon("idle"), 15000)
 
     def on_result(self, state, note, ms):
         self.waiting -= 1
@@ -237,6 +342,9 @@ class App(QObject):
             return self.show_state()
         self.pill.set(state, note, ms)
         self.tray.setIcon(tray_icon("idle"))
+        self.rescan()
+
+    def rescan(self):
         try:
             audio.rescan()      # nothing records now: notice a changed default microphone
         except Exception as e:
@@ -244,13 +352,15 @@ class App(QObject):
 
 
 def command():
-    return f'"{config.ROOT / ".venv" / "Scripts" / "pythonw.exe"}" "{config.ROOT / "BetterFlow.pyw"}"'
+    if config.INSTALLED:
+        return f'"{sys.executable}"'
+    return f'"{config.ROOT / ".venv" / "Scripts" / "pythonw.exe"}" "{config.ROOT / "Milagrafo.pyw"}"'
 
 
 def starts_with_windows():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN) as k:
-            return winreg.QueryValueEx(k, "BetterFlow")[0] == command()
+            return winreg.QueryValueEx(k, "Milagrafo")[0] == command()
     except OSError:
         return False
 
@@ -258,10 +368,10 @@ def starts_with_windows():
 def start_with_windows(on):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_SET_VALUE) as k:
         if on:
-            winreg.SetValueEx(k, "BetterFlow", 0, winreg.REG_SZ, command())
+            winreg.SetValueEx(k, "Milagrafo", 0, winreg.REG_SZ, command())
         else:
             try:
-                winreg.DeleteValue(k, "BetterFlow")
+                winreg.DeleteValue(k, "Milagrafo")
             except FileNotFoundError:
                 pass
 
@@ -269,12 +379,12 @@ def start_with_windows(on):
 def main():
     config.HOME.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
-                        handlers=[RotatingFileHandler(config.HOME / "betterflow.log", maxBytes=300_000, backupCount=1, encoding="utf-8")])
-    lock = win32event.CreateMutex(None, False, "BetterFlow-single")  # noqa: F841, held until the program ends
+                        handlers=[RotatingFileHandler(config.HOME / "milagrafo.log", maxBytes=300_000, backupCount=1, encoding="utf-8")])
+    lock = win32event.CreateMutex(None, False, os.environ.get("MILAGRAFO_INSTANCE", "Milagrafo-single"))  # noqa: F841, held until the end; the installer looks for it too
     if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
         return 0
     qt = QApplication(sys.argv)
-    qt.setApplicationName("BetterFlow")
+    qt.setApplicationName("Milagrafo")
     qt.setQuitOnLastWindowClosed(False)
     qt.setWindowIcon(tray_icon("idle"))
     app = App(qt)  # noqa: F841

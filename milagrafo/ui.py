@@ -43,7 +43,7 @@ class Pill(QWidget):
                          | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setWindowTitle("BetterFlow")
+        self.setWindowTitle("Milagrafo")
         self.place, self.show_idle, self.sound = place, show_idle, sound
         self.state, self.note, self.hover, self.free = "loading", "", False, False
         self.w, self.h = SIZES["idle"]

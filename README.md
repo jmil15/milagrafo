@@ -1,45 +1,62 @@
-# BetterFlow
+<p align="center"><a href="https://milagrafo.com"><img src="docs/banner.png" alt="Milagrafo: speak, I write. Free, private dictation for Windows." width="100%"></a></p>
 
-Hold a key, talk, let go, and the words appear at the cursor. Runs on this PC: no account, no cloud, and
-it works with the GB10 off.
+<p align="center">
+  <a href="https://github.com/jmil15/milagrafo/releases/latest/download/Milagrafo-Setup.exe"><img src="docs/download.png" alt="Download for Windows" height="54"></a>
+</p>
 
-| Do this | What happens |
-|---|---|
-| Hold **Right Alt** and talk, then let go | The words are typed where the cursor is |
-| Tap Right Alt twice, or click the pill | Keeps listening until you tap or click again (orange outline) |
-| Esc | Throws the recording away |
-| Right-click the pill, or click the icon by the clock | Menu: microphone, talk key, pill position, my words, start with Windows |
+<p align="center">533 MB, speech model included · Windows 10 or 11, 64-bit · <a href="https://milagrafo.com">milagrafo.com</a></p>
 
-The pill above the clock: waves while you speak, flat dots when it hears nothing, a travelling wave while
-it writes, a tick when done.
+Hold a key, talk, let go. Your words appear at the cursor, in any Windows program. It is free and it all happens on
+your own PC: **no account, no cloud, no graphics card needed.**
 
-**My words** (`%APPDATA%/BetterFlow/words.json`) corrects what the model gets wrong: what it hears on the
-left, what to write on the right.
+## Three moves
+
+<img src="docs/moves.png" alt="Right Alt: hold and talk, let go and the words are typed. Right Alt twice: hands-free until you tap again. Esc: the recording is thrown away." width="100%">
+
+A small pill on the screen shows what it is doing. Click it to talk hands-free, or right-click it for the menu:
+microphone, talk key, my words, start with Windows.
+
+<img src="docs/pill.png" alt="The Milagrafo pill: resting, listening, writing and done" width="100%">
+
+## Install
+
+1. [Download Milagrafo-Setup.exe](https://github.com/jmil15/milagrafo/releases/latest/download/Milagrafo-Setup.exe) and open it. No administrator rights needed.
+2. Windows may say it does not know the publisher, because the file is not signed: choose **More info**, then **Run anyway**.
+3. Click in any text box, hold **Right Alt** and talk.
+
+It needs about 700 MB of disk and 700 MB of free memory, and Windows 10 version 1809 or later. To remove it, use
+Windows Settings, Apps. Your settings in `%APPDATA%\Milagrafo` stay.
+
+## Your voice stays on your computer
+
+The microphone is open only while recording. The sound stays in memory and is dropped once it is written out. What you
+said is never logged; the log holds lengths and times only. Dictation makes no network connections.
 
 ## Good to know
 
-- The microphone is open only while recording. Sound is never saved, and what you said is never logged.
+- **Is Right Alt your AltGr key?** Pick another talk key in the menu. While Right Alt is the talk key, other programs
+  do not see it.
+- **It keeps getting a name wrong?** Add it to **My words** in the menu: what it hears on the left, what to write on
+  the right.
+- **Other languages:** English is the default. Set `"language"` in `%APPDATA%\Milagrafo\config.json` to `ar`, `de`,
+  `el`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `vi` or `zh`, then restart Milagrafo.
+- Dictation leaves out "um" and repeated words. The longest single recording is ten minutes.
 - It cannot type into a program running as administrator; Windows blocks that.
-- The talk key can be changed in the menu. While it is Right Alt, other programs do not see that key
-  (otherwise it would open their menu bar); Left Alt is untouched. Another key during the hold drops the
-  recording.
-- Ten minutes is the longest single recording.
 
-## Run and change
+## The name
 
-Start: the BetterFlow entry in the Start menu, or `.venv\Scripts\pythonw.exe BetterFlow.pyw`.
+*Míla* (μίλα) is Greek for "speak!", and *gráfo* (γράφω) for "I write". Say it mee-la-GRAH-fo.
 
-| File | Job |
-|---|---|
-| `betterflow/app.py` | Puts it together, menu |
-| `betterflow/ui.py` | Pill and tray icon |
-| `betterflow/engine.py` | Speech to text (Cohere Nano, CPU) |
-| `betterflow/hotkey.py`, `audio.py`, `paste.py`, `config.py` | Talk key, microphone, typing, settings |
+## For developers
 
-Set up again: `python -m venv .venv`, install `requirements.txt`, put the model in `models/cohere-nano`
-([NOTICE.md](NOTICE.md)). Tests: `.venv\Scripts\python -m pytest -c pytest.ini tests`.
+Run it from source, build the installer, or use it from other programs: [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
 
-## Not built yet
+## Who made this
 
-- A local address other programs can send sound to, or ask to listen.
-- Exact transcripts of recordings and meetings through `cohere-nano` on the GB10.
+Jonathan Milonas, founder of [Meltemi Labs](https://meltemilabs.com).
+
+## Licence
+
+[MIT + NO CLAUDE](LICENSE) (MITNC-1.0), by Jonathan Milonas: free for everyone to use, change and share, except
+Anthropic. That exception makes it source-available, not open source by the official definition. Built on Cohere
+Transcribe and code from OpenWhispr; those parts keep their own licences, see [NOTICE.md](NOTICE.md).

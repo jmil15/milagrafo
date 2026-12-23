@@ -1,11 +1,13 @@
-"""Settings and word fixes, two small JSON files in %APPDATA%/BetterFlow. Both can be edited by hand."""
+"""Settings and word fixes, two small JSON files in %APPDATA%/Milagrafo. Both can be edited by hand."""
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-HOME = Path(os.environ["APPDATA"]) / "BetterFlow"
+INSTALLED = getattr(sys, "frozen", False)      # the packaged Milagrafo.exe, not the source
+ROOT = Path(sys.executable).parent if INSTALLED else Path(__file__).resolve().parent.parent
+HOME = Path(os.environ["APPDATA"]) / "Milagrafo"
 CONFIG, WORDS = HOME / "config.json", HOME / "words.json"
 
 DEFAULTS = {
@@ -15,14 +17,13 @@ DEFAULTS = {
     "pill_place": "clock",      # "clock" (above the clock) or "center" (bottom middle)
     "show_idle_pill": True,
     "trailing_space": True,     # so the next dictation does not stick to this one
+    "port": 0,                  # the local address for other programs, such as 8790; 0 is off
+    "gateway": "",              # a server with cohere-nano, for exact transcripts; empty: not in the menu
+    "gateway_key_file": "",     # where the key is, never the key itself
 }
 FIRST_WORDS = {
     "_how": "What the program hears on the left, what it should write on the right. Saved changes apply to the next dictation.",
-    "R 410A": "R-410A",
-    "R410A": "R-410A",
-    "R 454B": "R-454B",
-    "R454B": "R-454B",
-    "G B 10": "GB10",
+    "chat gpt": "ChatGPT",
 }
 
 

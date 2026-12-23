@@ -3,10 +3,10 @@ import json
 import numpy as np
 import pytest
 
-from betterflow import config
-from betterflow.audio import is_silent
-from betterflow.hotkey import Gesture
-from betterflow.ui import BARS, bar_levels
+from milagrafo import config
+from milagrafo.audio import is_silent
+from milagrafo.hotkey import Gesture
+from milagrafo.ui import BARS, bar_levels
 
 
 def play(*steps):
@@ -66,7 +66,7 @@ def test_word_fixes():
 def test_words_file(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", tmp_path)
     monkeypatch.setattr(config, "WORDS", tmp_path / "words.json")
-    assert "_how" not in config.words() and config.words()["R410A"] == "R-410A"
+    assert "_how" not in config.words() and config.words()["chat gpt"] == "ChatGPT"
     config.WORDS.write_text("{ broken", encoding="utf-8")
     with pytest.raises(ValueError):
         config.words()

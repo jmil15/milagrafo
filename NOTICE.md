@@ -2,7 +2,7 @@
 
 - **Cohere Transcribe 2.0 Nano** (Apache 2.0), by Cohere. `models/cohere-nano` is the ONNX version from
   `whisperian/cohere-transcribe-2.0-nano-onnx` at d3beeb71aba1, 482 MB, not in git.
-- **OpenWhispr** v1.12.6 (MIT, Copyright (c) 2024 OpenWhispr Team): `betterflow/engine.py` follows its
+- **OpenWhispr** v1.12.6 (MIT, Copyright (c) 2024 OpenWhispr Team): `milagrafo/engine.py` follows its
   `cohereOnnxPipeline.js` and `cohereOnnxWorker.js`. Its licence:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and

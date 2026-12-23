@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milagrafo: free, private dictation for Windows</title>
+<meta name="description" content="Hold a key, talk, let go, and the words appear at your cursor. Free, with public source code. Runs on your own PC, with no account and no cloud.">
+<link rel="canonical" href="https://milagrafo.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://milagrafo.com/">
+<meta property="og:title" content="Milagrafo: speak, I write">
+<meta property="og:description" content="Free, private dictation for Windows. Runs on your own PC.">
+<meta property="og:image" content="https://milagrafo.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ff8a5c">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/commissioner-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band hero">
+  <nav>
+    <a class="name" href="./"><img src="favicon.svg" alt="" width="32" height="32">Milagrafo</a>
+    <a href="https://github.com/jmil15/milagrafo">GitHub</a>
+  </nav>
+  <div class="split">
+    <div>
+      <h1>Speak, I write.</h1>
+      <p class="lead">Hold a key, talk, let go. Your words appear at the cursor, in any Windows program. Free, and it all happens on your own PC.</p>
+      <a class="get" href="https://github.com/jmil15/milagrafo/releases/latest/download/Milagrafo-Setup.exe">Download for Windows</a>
+      <p class="small">533 MB, speech model included. Windows 10 or 11, 64-bit.</p>
+    </div>
+    <div class="demo">
+      <div class="window">
+        <div class="bar"><span>Notes</span><i></i><i></i><i></i></div>
+        <p id="page" aria-live="polite"><span id="said">Dinner on Saturday: Eleni brings dessert, we do the rest.</span><span id="caret"></span></p>
+        <div id="pill" aria-hidden="true"></div>
+      </div>
+      <button id="key" type="button">Hold to try it</button>
+      <p class="small">A demonstration with ready-made sentences. This page does not use your microphone.</p>
+    </div>
+  </div>
+</header>
+<main>
+<section class="band dark">
+  <h2>Three moves, no window to open</h2>
+  <ol class="moves">
+    <li><kbd>Right Alt</kbd><h3>Hold and talk</h3><p>Let go and the words are typed where your cursor is. You can choose another key.</p></li>
+    <li><kbd>Right Alt</kbd> <kbd>Right Alt</kbd><h3>Tap twice to go hands-free</h3><p>It keeps listening until you tap again, for up to ten minutes.</p></li>
+    <li><kbd>Esc</kbd><h3>Changed your mind</h3><p>The recording is thrown away and nothing is typed.</p></li>
+  </ol>
+</section>
+<section class="band split private">
+  <h2>Your voice stays on your computer</h2>
+  <div>
+    <p>The speech model is inside the download, so dictation works with the internet off. There is no account, no subscription and no word limit.</p>
+    <p>The microphone is open only while you record. The sound is dropped as soon as it is written out, and what you said is never logged.</p>
+    <p>You don't have to take my word for it: <a href="https://github.com/jmil15/milagrafo">the code is public</a>.</p>
+  </div>
+</section>
+<section class="band soft">
+  <h2>Good to know before you install</h2>
+  <dl>
+    <div><dt>Windows says “unknown publisher”</dt><dd>The installer isn't signed yet, because certificates cost money. Choose <b>More info</b>, then <b>Run anyway</b>.</dd></div>
+    <div><dt>Do I need a graphics card?</dt><dd>No. It runs on the processor and uses about 700 MB of memory. On my PC, 20 seconds of speech takes under a second to write.</dd></div>
+    <div><dt>My Right Alt is AltGr</dt><dd>Pick another talk key in the menu: click the icon by the clock.</dd></div>
+    <div><dt>It keeps getting a name wrong</dt><dd>Add it to <b>My words</b> in the menu, and it's corrected every time.</dd></div>
+    <div><dt>Does it speak other languages?</dt><dd>English is the default. Thirteen more, Greek among them, can be set in <a href="https://github.com/jmil15/milagrafo#good-to-know">the settings file</a>.</dd></div>
+    <div><dt>Mac or Linux?</dt><dd>Windows only for now.</dd></div>
+  </dl>
+</section>
+<section class="band greek">
+  <p class="word" lang="el">μίλα, γράφω</p>
+  <div>
+    <h2>The name is Greek</h2>
+    <p><i>Míla</i> means “speak!” and <i>gráfo</i> means “I write”. Say it mee-la-GRAH-fo.</p>
+    <a class="get" href="https://github.com/jmil15/milagrafo/releases/latest/download/Milagrafo-Setup.exe">Download for Windows</a>
+  </div>
+</section>
+</main>
+<footer class="band dark">
+  <p>Made by Jonathan Milonas, founder of <a href="https://meltemilabs.com">Meltemi Labs</a>. Free, with public source code under the <a href="https://github.com/jmil15/milagrafo/blob/main/LICENSE">MIT + No Claude licence</a>.</p>
+  <p><a href="https://github.com/jmil15/milagrafo">Source code</a> <a href="https://github.com/jmil15/milagrafo/issues">Report a problem</a> <a href="https://github.com/jmil15/milagrafo/blob/main/NOTICE.md">Credits</a></p>
+</footer>
+<script src="demo.js"></script>
+</body>
+</html>
