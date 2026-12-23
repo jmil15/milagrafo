@@ -6,7 +6,8 @@ import pytest
 from milagrafo import config
 from milagrafo.audio import is_silent
 from milagrafo.hotkey import Gesture
-from milagrafo.ui import BARS, bar_levels
+from milagrafo.system import desk
+from milagrafo.ui import BARS, CANVAS_H, CANVAS_W, Pill, bar_levels
 
 
 def play(*steps):
@@ -88,3 +89,32 @@ def test_silence_and_waves():
     assert is_silent(quiet) and not is_silent(np.concatenate([quiet, voice]))
     assert bar_levels(quiet[:1600]).max() == 0 and bar_levels(np.zeros(0)).shape == (BARS,)
     assert 0.5 < bar_levels(voice[:1600]).max() <= 1
+
+
+@pytest.mark.parametrize("place", ["clock", "center"])
+def test_the_pill_window(place, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    qt = QApplication.instance() or QApplication([])  # noqa: F841
+    raised = []
+    monkeypatch.setattr(Pill, "raise_", lambda self: raised.append(1))
+    for tight in (False, True):
+        monkeypatch.setattr(desk, "TIGHT_PILL", tight)
+        raised.clear()
+        p = Pill(place, True, lambda: np.zeros(1600))
+
+        def settled(state, note=""):
+            p.set(state, note)
+            at = p.geometry()
+            for _ in range(80):
+                p.tick()
+                assert p.rect().contains(p.body().toAlignedRect())      # never cut off, not even on the way
+            g = p.geometry()
+            assert abs(g.bottom() - at.bottom()) <= 1 and (abs(g.right() - at.right()) <= 1 if place == "clock" else abs(g.center().x() - at.center().x()) <= 1)
+            return g.width(), g.height()
+
+        sizes = [settled("idle"), settled("listening"), settled("problem", "No microphone"), settled("idle")]
+        if tight:
+            assert sizes[0] == sizes[3] == (48, 14) and sizes[1] == (120, 34) and sizes[2][0] > 120 and not raised
+        else:
+            assert set(sizes) == {(CANVAS_W, CANVAS_H)} and raised
+        p.close()

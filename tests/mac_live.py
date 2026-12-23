@@ -91,6 +91,11 @@ def typed(before, seconds=15):
     return until(lambda: (now := note()) != before and now[len(before):], seconds, 0.7) or ""
 
 
+def dictations():
+    """How many recordings Milagrafo has written out, whether or not the words arrived anywhere."""
+    return (HOME / "milagrafo.log").read_text().count("s of speech in")
+
+
 def health():
     try:
         return json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2))["status"] == "ok"
@@ -115,7 +120,7 @@ def pill():
     """Where the pill's window is: x, y, width, height."""
     for w in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID):
         b = w["kCGWindowBounds"]
-        if w["kCGWindowOwnerName"] == "Milagrafo" and b["Width"] == 380:
+        if w["kCGWindowOwnerName"] == "Milagrafo" and b["Y"] > 100:
             return b["X"], b["Y"], b["Width"], b["Height"], w["kCGWindowLayer"]
 
 
@@ -151,6 +156,10 @@ def main():
     shot("2-ready")
     where = pill()
     check("pill is on screen, above other windows", bool(where) and where[4] > 0, where)
+    tap(7), time.sleep(0.3)
+    check("the test itself can type and read", note() == "x", repr(note()))      # else the rest would say nothing
+    tap(51)
+    check("pill's window is no bigger than the pill", where and where[2] < 60, where)
     subprocess.run(["pbcopy"], input=b"keep me", check=True)
 
     now = note()
@@ -170,19 +179,21 @@ def main():
     check("two taps, hands-free", heard(text), repr(text))
 
     now = note()
+    count = dictations()
     talk_key(True), time.sleep(0.4), say(), tap(53), talk_key(False)
-    check("Esc throws it away", not typed(now, 5))
+    check("Esc throws it away", not typed(now, 5) and dictations() == count, dictations())
 
     if where:
         x, y, w, h, _ = where
         now = note()
-        click(x + w / 2, y + h - 14), time.sleep(0.5), say(), shot("6-clicked"), click(x + w / 2, y + h - 24)
+        click(x + w / 2, y + h / 2), time.sleep(0.5), say(), shot("6-clicked"), click(x + w / 2, y + h / 2)
         text = typed(now)
         check("a click on the pill, focus stays in the text", heard(text), repr(text))
-        now = note()
-        click(x + 20, y + 10), time.sleep(0.5), say(), click(x + 20, y + 10)
-        check("clicks beside the pill go through", not typed(now, 5))
-    shot("7-end")
+        now, count = note(), dictations()
+        click(x - 12, y + h / 2), time.sleep(0.5), say(), click(x - 12, y + h / 2)
+        check("clicks beside the pill go through", not typed(now, 5) and dictations() == count, dictations())
+        shot("7-beside")
+    shot("8-end")
     print((HOME / "milagrafo.log").read_text())
     sys.exit(f"Failed: {', '.join(failed)}" if failed else 0)
 

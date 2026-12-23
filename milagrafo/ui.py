@@ -52,6 +52,7 @@ class Pill(QWidget):
         self.w, self.h = SIZES["idle"]
         self.bars, self.since = np.zeros(BARS), time.monotonic()
         self.room = -55.0
+        self.edge = 1 if desk.TIGHT_PILL else 8     # empty space between the pill and the edge of its window
         self.resize(CANVAS_W, CANVAS_H)
         self.font_ = QFont(*desk.FONT, QFont.DemiBold)
         self.ticker = QTimer(self, interval=16, timeout=self.tick)
@@ -65,8 +66,18 @@ class Pill(QWidget):
     def settle(self):
         """Above the clock, or bottom middle, of the main screen."""
         area = QGuiApplication.primaryScreen().availableGeometry()
-        x = area.right() - CANVAS_W - 4 if self.place == "clock" else area.center().x() - CANVAS_W // 2
-        self.move(x, area.bottom() - CANVAS_H)
+        gap = 8 - self.edge
+        x = area.right() - self.width() - 4 - gap if self.place == "clock" else area.center().x() - self.width() // 2
+        self.move(x, area.bottom() - self.height() - gap)
+
+    def fit(self, w, h):
+        """On a Mac the whole window takes the mouse, drawn on or not, so it is kept as small as the pill.
+        It grows at once and shrinks when the movement is over."""
+        need = [2 * math.ceil(max(a, b) / 2) + 2 * self.edge for a, b in ((w, self.w), (h, self.h))]
+        if need != [self.width(), self.height()] and (need[0] > self.width() or need[1] > self.height()
+                                                      or abs(w - self.w) < 0.5 and abs(h - self.h) < 0.5):
+            self.resize(*need)
+            self.settle()
 
     def set(self, state, note="", ms=0):
         self.back.stop()
@@ -76,7 +87,8 @@ class Pill(QWidget):
         if ms:
             self.back.start(ms)
         self.settle()
-        self.raise_()
+        if not desk.TIGHT_PILL:     # on a Mac Qt would bring the program forward too, and the text would lose the cursor
+            self.raise_()
         self.ticker.start()
 
     def label(self):
@@ -90,8 +102,8 @@ class Pill(QWidget):
 
     def body(self):
         w, h = self.w, self.h
-        x = CANVAS_W - w - 8 if self.place == "clock" else (CANVAS_W - w) / 2
-        return QRectF(x, CANVAS_H - h - 8, w, h)
+        x = self.width() - w - self.edge if self.place == "clock" else (self.width() - w) / 2
+        return QRectF(x, self.height() - h - self.edge, w, h)
 
     def tick(self):
         w, h = SIZES.get(self.state, SIZES["done"])
@@ -99,6 +111,8 @@ class Pill(QWidget):
             w, h = QFontMetricsF(self.font_).horizontalAdvance(self.label()) + 30, 32
         self.w += (w - self.w) * 0.28
         self.h += (h - self.h) * 0.28
+        if desk.TIGHT_PILL:
+            self.fit(w, h)
         if self.state == "listening":
             a = self.sound()
             if len(a) and a.any():      # learn the room: quickly when it is quieter than thought, slowly when louder
@@ -111,6 +125,8 @@ class Pill(QWidget):
             self.bars *= 0.8
         if self.state == "idle" and abs(w - self.w) < 0.2 and abs(h - self.h) < 0.2:
             self.w, self.h = w, h
+            if desk.TIGHT_PILL:
+                self.fit(w, h)
             self.ticker.stop()      # nothing moves: no work until the next change
         self.update()
 
@@ -164,7 +180,7 @@ class Pill(QWidget):
             p.setBrush(colour)
             p.drawRoundedRect(QRectF(x - 1.6, c.y() - h / 2, 3.2, h), 1.6, 1.6)
 
-    # Windows and macOS let clicks through where nothing is drawn, so only the pill itself takes the mouse.
+    # Windows lets clicks through where nothing is drawn, so only the pill itself takes the mouse. For a Mac see fit().
     def enterEvent(self, _):
         self.hover = True
         self.ticker.start()

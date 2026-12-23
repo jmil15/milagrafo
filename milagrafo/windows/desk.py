@@ -13,6 +13,7 @@ RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 FONT = ("Segoe UI", 9)
 MIC_DEFAULT, AUTOSTART, PASTE_KEYS = "Windows default", "Start with Windows", "Ctrl+V"
 PLACES = [("Above the clock", "clock"), ("Bottom middle", "center")]
+TIGHT_PILL = False
 MENU_BY_HAND = True     # a left click on the tray icon opens nothing by itself
 
 

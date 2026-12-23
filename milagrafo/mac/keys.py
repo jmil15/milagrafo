@@ -8,6 +8,7 @@ import ApplicationServices as ax
 import Quartz as q
 
 from .. import hotkey
+from . import desk
 
 log = logging.getLogger("milagrafo")
 # The number of each key, and for Option and the like the mark that says the right one is down.
@@ -24,8 +25,11 @@ def allowed(ask=False):
 
 class Watcher(hotkey.Watcher):
     def run(self):
-        if not allowed(ask=True):
+        if not allowed():
             self.emit("blocked")
+            while not desk.microphone_asked():      # one question at a time
+                time.sleep(0.5)
+            allowed(ask=True)
             while not allowed():
                 time.sleep(1)
             self.emit("allowed")

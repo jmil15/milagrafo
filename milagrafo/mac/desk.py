@@ -17,6 +17,7 @@ AGENT = Path.home() / "Library" / "LaunchAgents" / "com.milagrafo.app.plist"
 FONT = (".AppleSystemUIFont", 12)
 MIC_DEFAULT, AUTOSTART, PASTE_KEYS = "Mac default", "Start at login", "Cmd+V"
 PLACES = [("Bottom right", "clock"), ("Bottom middle", "center")]
+TIGHT_PILL = True
 MENU_BY_HAND = False    # the menu bar opens the menu itself
 
 
@@ -74,6 +75,11 @@ def float_window(widget):
     w.setLevel_(AppKit.NSStatusWindowLevel)
     w.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces | AppKit.NSWindowCollectionBehaviorStationary
                              | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary | AppKit.NSWindowCollectionBehaviorIgnoresCycle)
+
+
+def microphone_asked():
+    """Whether the person has answered the question about the microphone."""
+    return AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(AVFoundation.AVMediaTypeAudio) != AVFoundation.AVAuthorizationStatusNotDetermined
 
 
 def microphone_problem():
