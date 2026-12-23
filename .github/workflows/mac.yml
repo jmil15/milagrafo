@@ -23,9 +23,12 @@ jobs:
       - run: python -m pytest -q
         env: {QT_QPA_PLATFORM: offscreen}
 
+  # GitHub is often short of Macs, so the one that builds also tries the result.
   build:
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-26
+    timeout-minutes: 35
+    outputs:
+      made: ${{ steps.keep.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,15 +39,22 @@ jobs:
           key: model-${{ hashFiles('packaging/model.py') }}
       - run: pip install -q numpy==2.5.5 && python packaging/model.py
       - run: python packaging/build_mac.py
-      - uses: actions/upload-artifact@v4
+      - id: keep
+        uses: actions/upload-artifact@v4
         with: {name: Milagrafo-dmg, path: dist/Milagrafo.dmg, compression-level: 0, retention-days: 7}
+      - run: bash tests/mac_live.sh dist/Milagrafo.dmg
+        timeout-minutes: 12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: shots-macos-26, path: shots, retention-days: 7, overwrite: true}
 
   live:
     needs: build
+    if: ${{ !cancelled() && needs.build.outputs.made == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, xcode-27]
+        os: [macos-15, xcode-27]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -53,16 +63,7 @@ jobs:
         with: {python-version: "3.12"}
       - uses: actions/download-artifact@v4
         with: {name: Milagrafo-dmg}
-      - name: Install Milagrafo, a silent sound device and ffmpeg
-        run: |
-          (hdiutil attach -quiet -nobrowse -mountpoint /tmp/m Milagrafo.dmg && ditto /tmp/m/Milagrafo.app /Applications/Milagrafo.app) &
-          pip install -q pyobjc-framework-Quartz==13.1 &
-          (brew install -q ffmpeg; brew install -q --cask blackhole-2ch) &
-          wait
-          sudo killall coreaudiod; sleep 2
-          which SwitchAudioSource || brew install -q switchaudio-osx
-          SwitchAudioSource -a
-      - run: python -u tests/mac_live.py
+      - run: bash tests/mac_live.sh Milagrafo.dmg
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: "shots-${{ matrix.os }}", path: shots, retention-days: 7}
+        with: {name: "shots-${{ matrix.os }}", path: shots, retention-days: 7, overwrite: true}
