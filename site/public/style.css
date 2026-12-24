@@ -21,6 +21,7 @@ nav a{display:flex;align-items:center;gap:10px;min-height:44px}
 .get{display:inline-block;background:var(--ink);color:#fff;font-weight:700;font-size:18px;padding:16px 26px;border-radius:999px;text-decoration:none}
 .get:hover{background:#000}
 .get+.small{margin-top:12px}
+.mac a{display:inline-block;padding:10px 0;font-weight:600}
 .window{position:relative;background:#fff;border-radius:12px;height:clamp(290px,30vw,360px);box-shadow:0 26px 0 -12px #d9633a;overflow:hidden}
 .bar{display:flex;gap:16px;align-items:center;padding:11px 16px;background:#f1eeec;font-size:14px}
 .bar span{flex:1}
